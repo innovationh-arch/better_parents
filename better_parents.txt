@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>きょうの声かけ｜育児ゲーム</title>
+<style>
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  background: #f4f7fb;
+  margin: 0;
+  text-align: center;
+}
+header {
+  background: #6fa8dc;
+  color: white;
+  padding: 12px;
+  font-size: 20px;
+  font-weight: bold;
+}
+.container {
+  padding: 16px;
+  max-width: 480px;
+  margin: auto;
+}
+.child {
+  font-size: 48px;
+  margin: 8px 0;
+}
+.status {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.status div {
+  background: white;
+  padding: 6px;
+  border-radius: 8px;
+  width: 23%;
+}
+.scene {
+  background: white;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+}
+button {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  font-size: 14px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.good { background: #b6d7a8; }
+.normal { background: #ffe599; }
+.bad { background: #f4cccc; }
+.log {
+  font-size: 13px;
+  margin-top: 10px;
+  color: #555;
+}
+</style>
+</head>
+
+<body>
+<header>🎮 きょうの声かけ</header>
+
+<div class="container">
+  <div class="child" id="childFace">🙂</div>
+
+  <div class="status">
+    <div>😊やる気<br><span id="motivation">50</span></div>
+    <div>🤝信頼<br><span id="trust">50</span></div>
+    <div>😣ストレス<br><span id="stress">30</span></div>
+    <div>📈自主性<br><span id="autonomy">40</span></div>
+  </div>
+
+  <div class="scene" id="sceneText"></div>
+
+  <button class="good" onclick="choose('good')"></button>
+  <button class="normal" onclick="choose('normal')"></button>
+  <button class="bad" onclick="choose('bad')"></button>
+
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+/* ===== 初期ステート ===== */
+let state = {
+  motivation: 50,
+  trust: 50,
+  stress: 30,
+  autonomy: 40,
+  turn: 0,
+  score: 0,
+  combo: 0,
+  ngUsed: []
+};
+
+/* ===== NGワード辞書 ===== */
+const ngDictionary = {
+  "またゲーム？": { feeling: "どうせ分かってもらえない", rephrase: "今どこまでいってるの？" },
+  "いい加減にしなさい": { feeling: "否定された、怖い", rephrase: "〇時になったら切り替えられそう？" },
+  "ちゃんとやってる？": { feeling: "信用されていない", rephrase: "今どこが難しい？" },
+  "なんでできないの？": { feeling: "自分はダメなんだ", rephrase: "どこで止まった？" },
+  "だから成績が下がるんだよ": { feeling: "責められている", rephrase: "どうしたらやりやすくなるかな？" },
+  "ダラダラしないで": { feeling: "休んじゃいけないんだ", rephrase: "今は休憩中？" }
+};
+
+/* ===== シーン＋声かけ ===== */
+const scenes = [
+  {
+    text: "子どもはゲームをしています。",
+    lines: {
+      good: ["今どこまでいってるの？", "〇時になったら切り替えられそう？", "この後の予定、一緒に考えよっか"],
+      normal: ["いつまでやるの？", "そろそろやめたら？"],
+      bad: ["またゲーム？", "だから成績が下がるんだよ", "いい加減にしなさい"]
+    }
+  },
+  {
+    text: "子どもは勉強をしています。",
+    lines: {
+      good: ["今どこが難しい？", "ここまでやったんだね", "あと少しで一区切りだね"],
+      normal: ["ちゃんとやってる？", "それで大丈夫？"],
+      bad: ["なんでできないの？", "そんなやり方じゃダメ"]
+    }
+  },
+  {
+    text: "子どもはぼーっとしています。",
+    lines: {
+      good: ["今、ちょっと休憩中？", "何考えてたの？", "この後どうする？"],
+      normal: ["暇なら何かしなよ", "ダラダラしないで"],
+      bad: ["だから何もできないんだよ", "本当ダメだな"]
+    }
+  }
+];
+
+let currentScene = null;
+
+/* ===== 共通関数 ===== */
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function randomScene() {
+  currentScene = scenes[Math.floor(Math.random() * scenes.length)];
+  sceneText.innerText = currentScene.text;
+  document.querySelector(".good").innerText = "✅ " + pick(currentScene.lines.good);
+  document.querySelector(".normal").innerText = "⚠️ " + pick(currentScene.lines.normal);
+  document.querySelector(".bad").innerText = "❌ " + pick(currentScene.lines.bad);
+}
+
+function clamp() {
+  ["motivation","trust","stress","autonomy"].forEach(k=>{
+    state[k] = Math.max(0, Math.min(100, state[k]));
+  });
+}
+
+function calcScore() {
+  state.score = Math.floor(
+    state.motivation * 1.0 +
+    state.trust * 1.5 +
+    state.autonomy * 1.2 -
+    state.stress * 0.8
+  );
+}
+
+function updateUI() {
+  motivation.innerText = state.motivation;
+  trust.innerText = state.trust;
+  stress.innerText = state.stress;
+  autonomy.innerText = state.autonomy;
+
+  if (state.trust < 30) childFace.innerText = "😞";
+  else if (state.stress > 70) childFace.innerText = "😣";
+  else if (state.motivation > 70) childFace.innerText = "😄";
+  else childFace.innerText = "🙂";
+}
+
+/* ===== メイン処理 ===== */
+function choose(type) {
+  state.turn++;
+
+  if (type === "good") {
+    state.motivation += 8;
+    state.trust += 6;
+    state.autonomy += 5;
+    state.stress -= 4;
+    state.combo++;
+    log.innerText = "✨ 子どもは『分かってもらえた』と感じました。";
+  }
+
+  if (type === "normal") {
+    state.stress += 3;
+    state.combo = 0;
+    log.innerText = "😐 とりあえず従いました。";
+  }
+
+  if (type === "bad") {
+    state.trust -= 8;
+    state.motivation -= 5;
+    state.stress += 8;
+    state.combo = 0;
+
+    const word = document.querySelector(".bad").innerText.replace("❌ ","");
+    if (ngDictionary[word]) state.ngUsed.push(word);
+
+    log.innerText = "💔 子どもは心を閉ざしました。";
+  }
+
+  if (state.combo === 3) {
+    state.trust += 10;
+    state.score += 50;
+    log.innerText += "\n🔥 NICE PARENT COMBO!";
+    state.combo = 0;
+  }
+
+  clamp();
+  calcScore();
+  updateUI();
+
+  if (state.turn >= 7) ending();
+  else randomScene();
+}
+
+/* ===== エンディング ===== */
+function getTitle(score) {
+  if (score >= 850) return "🏆 神レベル親";
+  if (score >= 700) return "🌈 信頼育成の達人";
+  if (score >= 550) return "🙂 安定型ペアレンツ";
+  if (score >= 400) return "😐 試行錯誤中";
+  return "💔 見直し期";
+}
+
+function renderNGBook() {
+  if (state.ngUsed.length === 0) return "<p>🎉 今回はNGワードなし！</p>";
+  let html = "<h3>📕 今回のNGワード図鑑</h3>";
+  [...new Set(state.ngUsed)].forEach(w=>{
+    const i = ngDictionary[w];
+    html += `<div style="background:#fff;padding:10px;margin:6px 0;border-radius:8px;text-align:left;">
+      ❌ <strong>${w}</strong><br>
+      🧠 ${i.feeling}<br>
+      🔁 言い換え：${i.rephrase}
+    </div>`;
+  });
+  return html;
+}
+
+function ending() {
+  calcScore();
+  document.querySelector(".container").innerHTML = `
+    <h2>1週間の結果</h2>
+    <h3>${getTitle(state.score)}</h3>
+    <p>最終スコア：<strong>${state.score}</strong></p>
+    ${renderNGBook()}
+    <p style="font-size:13px;color:#555;">
+      NGワードに気づけたことが、<br>すでに大きな前進です。
+    </p>
+    <button onclick="location.reload()">もう一度プレイ</button>
+  `;
+}
+
+randomScene();
+updateUI();
+</script>
+</body>
+</html>
